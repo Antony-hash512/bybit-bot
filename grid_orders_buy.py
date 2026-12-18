@@ -15,7 +15,7 @@ ALLOWED_PAIRS = (
 MIN_BELOW_MARKET_PCT = 0.1
 MIN_SPAN_PCT = 0.5
 MIN_STEPS = 3
-MIN_ORDER_USDT = 50.0
+MIN_ORDER_USDT = 10.0
 
 
 def floor_step(val: float | Decimal, step_str: str) -> Decimal:
