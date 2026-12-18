@@ -19,7 +19,7 @@ def floor_to(val: float, decimals: int) -> float:
 
 
 def build_grid(
-    market_price: float, max_price: float, min_price: float, usdt: float, steps: int
+    market_price: float, max_price: float, min_price: float, usdt: float, steps: int, split: str = "usdt"
 ) -> list[tuple[float, float]]:
     max_allowed = market_price * (1 - MIN_BELOW_MARKET_PCT / 100)
     if max_price <= 0 or max_price > max_allowed:
@@ -31,13 +31,17 @@ def build_grid(
         raise ValueError("Бюджет в USDT должен быть > 0.")
     if steps < MIN_STEPS:
         raise ValueError(f"Количество шагов должно быть >= {MIN_STEPS}.")
+    if split not in ("usdt", "wbtc"):
+        raise ValueError("Режим разбивки должен быть 'usdt' или 'wbtc'.")
 
-    usdt_per_order = usdt / steps
     step_size = (max_price - min_price) / (steps - 1)
+    prices = [floor_to(max_price - i * step_size, 1) for i in range(steps)]
+    equal_qty = floor_to(usdt / sum(prices), 5) if split == "wbtc" else 0.0
+    usdt_per_order = usdt / steps
+
     orders: list[tuple[float, float]] = []
-    for i in range(steps):
-        price = floor_to(max_price - i * step_size, 1)
-        qty = floor_to(usdt_per_order / price, 5)
+    for price in prices:
+        qty = equal_qty if split == "wbtc" else floor_to(usdt_per_order / price, 5)
         if qty <= 0:
             raise ValueError(f"Объём WBTC на уровне {price:.1f} после округления до 5 знаков равен 0.")
         if price * qty < MIN_ORDER_USDT:
@@ -74,6 +78,7 @@ def main() -> None:
     p.add_argument("--max-price", type=float)
     p.add_argument("--min-price", type=float)
     p.add_argument("--usdt", type=float)
+    p.add_argument("--split", choices=["usdt", "wbtc"], help="Режим разбивки: usdt или wbtc")
     p.add_argument("--steps", type=int)
     p.add_argument("--dry-run", action="store_true", help="Показать расчёт без отправки ордеров")
     args = p.parse_args()
@@ -117,6 +122,12 @@ def main() -> None:
         args.min_price,
     )
     usdt = ask_value("Суммарный бюджет в USDT: ", float, lambda v: None if v > 0 else "должен быть > 0", args.usdt)
+    split = ask_value(
+        "Режим разбивки [usdt/wbtc] (Enter = usdt): ",
+        lambda s: (s.lower() or "usdt"),
+        lambda v: None if v in ("usdt", "wbtc") else "введите usdt или wbtc",
+        args.split,
+    )
     steps = ask_value(
         f"Количество шагов (>= {MIN_STEPS}): ",
         int,
@@ -125,7 +136,7 @@ def main() -> None:
     )
 
     try:
-        orders = build_grid(market, max_price, min_price, usdt, steps)
+        orders = build_grid(market, max_price, min_price, usdt, steps, split)
     except ValueError as e:
         sys.exit(f"Ошибка: {e}")
 
