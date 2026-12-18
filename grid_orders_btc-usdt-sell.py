@@ -80,7 +80,19 @@ def main() -> None:
     ticker = session.get_tickers(category="spot", symbol="BTCUSDT")
     market = float(ticker["result"]["list"][0]["lastPrice"])
     min_allowed = market * (1 + MIN_ABOVE_MARKET_PCT / 100)
-    print(f"Режим: {'TESTNET' if config.testnet else 'MAINNET'} | Рыночная цена BTCUSDT: {market:.1f} USDT")
+
+    btc_info = "н/д"
+    try:
+        bal = session.get_wallet_balance(accountType="UNIFIED", coin="BTC")
+        coins = bal.get("result", {}).get("list", [{}])[0].get("coin", [])
+        if coins:
+            total = float(coins[0].get("walletBalance") or 0)
+            locked = float(coins[0].get("locked") or 0)
+            btc_info = f"{total:.5f} BTC (свободно: {max(0.0, total - locked):.5f})"
+    except Exception as e:
+        btc_info = f"ошибка ({e})"
+
+    print(f"Режим: {'TESTNET' if config.testnet else 'MAINNET'} | Рыночная цена BTCUSDT: {market:.1f} USDT | Баланс: {btc_info}")
 
     min_price = ask_value(
         f"Минимальная цена (>= {min_allowed:.1f} USDT): ",
