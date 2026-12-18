@@ -333,3 +333,41 @@ uv run python test_hedge_bot.py
    systemctl start bybit-bot.service
    ```
 *(Через 24 часа можно вернуть `SYNC_OFFLINE_HISTORY=true`, когда старые сделки выйдут за пределы окна синхронизации.)*
+
+---
+
+## 🪜 Вспомогательные скрипты сетки лимитных ордеров
+
+Три независимых одноразовых скрипта для ручного выставления сетки лимитных ордеров (`GTC`, spot). Не висят в фоне, не трогают БД и фонового бота, используют те же API-ключи из `.env`.
+
+Общие правила (задаются константами в начале каждого файла):
+- Отступ от рыночной цены: минимум **0.1%** (выше рынка для `Sell`, ниже рынка для `Buy`).
+- Минимальный диапазон сетки: **0.5%**; минимум шагов: **3**; минимальная сумма каждого ордера: **50 USDT**.
+- Все параметры можно задать **интерактивно** или через CLI-флаги; режим `--dry-run` задаётся **только флагом**. Перед отправкой запрашивается подтверждение `[y/N]`.
+
+### 1. `grid_orders_btc-usdt-sell.py` — продажа `BTC/USDT`
+Показывает рыночную цену `BTCUSDT` и баланс `BTC` на Unified-аккаунте, выставляет сетку `Sell`-ордеров.
+```bash
+uv run python grid_orders_btc-usdt-sell.py --dry-run
+uv run python grid_orders_btc-usdt-sell.py --min-price 91000 --max-price 95000 --btc 0.03 --steps 5
+```
+
+### 2. `grid_orders_wbtc-usdt-buy.py` — покупка `WBTC/USDT`
+Показывает рыночную цену `WBTCUSDT` и баланс `USDT`, выставляет сетку `Buy`-ордеров. Поддерживает разбивку бюджета поровну в `usdt` или в `wbtc` (`--split usdt|wbtc`).
+```bash
+uv run python grid_orders_wbtc-usdt-buy.py --dry-run
+uv run python grid_orders_wbtc-usdt-buy.py --max-price 89000 --min-price 85000 --usdt 3000 --split usdt --steps 5
+```
+
+### 3. `grid_orders_buy.py` — универсальная покупка по списку пар
+Работает с любыми спотовыми парами к `USDT` из константы `ALLOWED_PAIRS` (по умолчанию: `MNT/USDT`, `STETH/USDT`, `STRK/USDT`). Точность цены (`tickSize`) и объёма (`basePrecision`) подтягивается с Bybit автоматически.
+```bash
+# Проверить доступность всех пар из ALLOWED_PAIRS через API
+uv run python grid_orders_buy.py --check-all-pair
+
+# Интерактивно (пробный режим)
+uv run python grid_orders_buy.py --dry-run
+
+# С флагами
+uv run python grid_orders_buy.py --pair MNT/USDT --max-price 0.84 --min-price 0.78 --usdt 300 --split mnt --steps 4
+```
