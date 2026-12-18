@@ -101,6 +101,21 @@ def normalize_pair(raw: str) -> str:
     raise ValueError("unknown pair")
 
 
+def fetch_instrument(session: HTTP, pair: str) -> tuple[str, str, str]:
+    symbol = pair.replace("/", "")
+    try:
+        items = session.get_instruments_info(category="spot", symbol=symbol).get("result", {}).get("list", [])
+    except Exception as e:
+        raise ValueError(f"Пара {pair} ({symbol}) не найдена на споте Bybit: {e}") from e
+    if not items:
+        raise ValueError(f"Пара {pair} ({symbol}) не найдена на споте Bybit.")
+    info = items[0]
+    status = info.get("status", "")
+    if status and status != "Trading":
+        raise ValueError(f"Пара {pair} ({symbol}) недоступна для торговли (status={status}).")
+    return symbol, info["priceFilter"]["tickSize"], info["lotSizeFilter"]["basePrecision"]
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Универсальная сетка лимитных ордеров Buy на споте.")
     p.add_argument("--pair", help=f"Торговая пара: {', '.join(ALLOWED_PAIRS)}")
@@ -110,7 +125,28 @@ def main() -> None:
     p.add_argument("--split", help="Режим разбивки: usdt или название монеты (например, mnt / base)")
     p.add_argument("--steps", type=int)
     p.add_argument("--dry-run", action="store_true", help="Показать расчёт без отправки ордеров")
+    p.add_argument("--check-all-pair", action="store_true", help="Проверить все пары из ALLOWED_PAIRS и выйти")
     args = p.parse_args()
+
+    config = load_config()
+    session = HTTP(
+        testnet=config.testnet,
+        api_key=config.api_key,
+        api_secret=config.api_secret,
+        rsa_authentication=config.rsa_authentication,
+    )
+
+    if args.check_all_pair:
+        print(f"Проверка пар ({'TESTNET' if config.testnet else 'MAINNET'}):")
+        has_err = False
+        for item in ALLOWED_PAIRS:
+            try:
+                sym, tick, prec = fetch_instrument(session, item)
+                print(f"  [OK]  {item} -> {sym} (tickSize={tick}, basePrecision={prec})")
+            except ValueError as e:
+                has_err = True
+                print(f"  [ERR] {e}")
+        sys.exit(1 if has_err else 0)
 
     pairs_menu = ", ".join(f"{i}) {pair}" for i, pair in enumerate(ALLOWED_PAIRS, 1))
     if args.pair:
@@ -126,19 +162,10 @@ def main() -> None:
         )
 
     base, quote = pair.split("/")
-    symbol = f"{base}{quote}"
-
-    config = load_config()
-    session = HTTP(
-        testnet=config.testnet,
-        api_key=config.api_key,
-        api_secret=config.api_secret,
-        rsa_authentication=config.rsa_authentication,
-    )
-
-    info = session.get_instruments_info(category="spot", symbol=symbol)["result"]["list"][0]
-    tick_size = info["priceFilter"]["tickSize"]
-    base_precision = info["lotSizeFilter"]["basePrecision"]
+    try:
+        symbol, tick_size, base_precision = fetch_instrument(session, pair)
+    except ValueError as e:
+        sys.exit(f"Ошибка: {e}")
 
     ticker = session.get_tickers(category="spot", symbol=symbol)
     market = float(ticker["result"]["list"][0]["lastPrice"])
