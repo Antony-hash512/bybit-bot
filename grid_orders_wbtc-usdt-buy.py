@@ -10,6 +10,7 @@ from config import load_config
 MIN_BELOW_MARKET_PCT = 0.1
 MIN_SPAN_PCT = 0.5
 MIN_STEPS = 3
+MIN_ORDER_USDT = 50.0
 
 
 def floor_to(val: float, decimals: int) -> float:
@@ -39,6 +40,11 @@ def build_grid(
         qty = floor_to(usdt_per_order / price, 5)
         if qty <= 0:
             raise ValueError(f"Объём WBTC на уровне {price:.1f} после округления до 5 знаков равен 0.")
+        if price * qty < MIN_ORDER_USDT:
+            raise ValueError(
+                f"Сумма ордера @ {price:.1f} ({price * qty:.2f} USDT) < {MIN_ORDER_USDT:.0f} USDT. "
+                "Измените количество шагов или бюджет."
+            )
         orders.append((price, qty))
     return orders
 

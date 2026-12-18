@@ -10,6 +10,7 @@ from config import load_config
 MIN_ABOVE_MARKET_PCT = 0.1
 MIN_SPAN_PCT = 0.5
 MIN_STEPS = 3
+MIN_ORDER_USDT = 50.0
 
 
 def floor_to(val: float, decimals: int) -> float:
@@ -37,6 +38,12 @@ def build_grid(
 
     step_size = (max_price - min_price) / (steps - 1)
     prices = [floor_to(min_price + i * step_size, 1) for i in range(steps)]
+    for price in prices:
+        if price * qty < MIN_ORDER_USDT:
+            raise ValueError(
+                f"Сумма ордера @ {price:.1f} ({price * qty:.2f} USDT) < {MIN_ORDER_USDT:.0f} USDT. "
+                "Измените количество шагов или объём."
+            )
     return prices, qty
 
 
